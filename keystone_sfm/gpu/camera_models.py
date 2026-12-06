@@ -187,7 +187,8 @@ def fov(params, p):
     tan_half = torch.tan(omega_safe / 2)
     radius = torch.sqrt(torch.where(radius2 < eps, torch.ones_like(radius2), radius2))
     factor = torch.where(
-        omega2 < eps, omega2 / 12 - omega2 * radius2 / 3 + 1,
+        omega2 < eps, omega2 * radius2 / 3 - omega2 / 12 + 1,  # COLMAP's expression (the Taylor series has the
+        # opposite signs), so that the GPU projects exactly as pycolmap.
         torch.where(radius2 < eps, -2 * tan_half * (4 * radius2 * tan_half * tan_half - 3) / (3 * omega_safe),
                     torch.atan(radius * 2 * tan_half) / (radius * omega_safe)))
     return torch.stack([a * factor, b * factor])

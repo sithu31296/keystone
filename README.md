@@ -27,6 +27,8 @@ This repository holds the method as a Python package, `keystone_sfm`, with the c
 
 ## News
 
+- **2026-12-06** `keystone_sfm` 0.2.1: fixes for the FOV and EUCM camera models, saved matches keep their
+  keypoints exactly, and `keystone-models` explains how to install open3d where pip cannot.
 - **2026-12-06** The `keystone_sfm` package: a Python API and the `keystone` command, all COLMAP camera
   models, other matchers, config files ([API.md](API.md)). The GPU refinement is about twice as fast as before.
 - **2026-12-05** GPU refinement with `--device cuda`: nearly the same results, 2 to 22 times faster
@@ -65,7 +67,10 @@ keystone-models list                 # which models are installed
 ```
 
 All weights download on first use, except VGGT-Ω: request access on its
-[model page](https://huggingface.co/facebook/VGGT-Omega) and save `vggt_omega_1b_512.pt` in `checkpoints/`.
+[model page](https://huggingface.co/facebook/VGGT-Omega) and save `vggt_omega_1b_512.pt` in `checkpoints/`
+(relative to the folder you run from). DVLT needs open3d, whose pip wheels need glibc 2.31 or newer; on older
+systems (RHEL 8, for example) `keystone-models` stops with a hint to install it with
+`conda install -c conda-forge open3d`.
 The models and the matching need a GPU. The package refines on the GPU when there is one and on the CPU
 otherwise; the reproduction script `paper/run_refinement.py` uses the CPU unless given `--device cuda`.
 
@@ -143,7 +148,9 @@ keystone --images path/to/images --init pi3x --output out --preset video
 
 Pose AUC of this code for each initial model, before (hollow) and after (filled) Keystone, as the mean over
 the scenes of a dataset at the threshold under its name ([Reproducing the paper](#reproducing-the-paper) has
-the commands):
+the commands). The runs use the dataset configs in [`paper/configs/`](paper/configs), which set the camera
+model and which images share a camera (one camera per scene on ETH3D, for example); the package defaults
+(one camera per image) are meant for photos of unknown origin and score lower where a camera is shared:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/gain_dark.png">

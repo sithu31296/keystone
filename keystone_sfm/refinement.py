@@ -451,6 +451,12 @@ class Result:
         (self.reconstruction.write_text if text else self.reconstruction.write_binary)(str(path))
 
 
+# Models whose distortion parameters the bundle adjustment cannot separate: EUCM's projection depends almost
+# only on alpha * beta unless the field of view is very wide, so they drift along that valley out of the valid
+# range. Their cameras keep the initial distortion parameters (focal length and principal point are refined).
+FIXED_EXTRA_MODELS = {"EUCM"}
+
+
 def refine(cameras, matches, options=None, images=None, **overrides):
     """Refine the cameras of a scene with Keystone.
 
@@ -478,6 +484,11 @@ def refine(cameras, matches, options=None, images=None, **overrides):
     start = perf_counter()
     reconstruction, graph, report = build_reconstruction(cameras, matches, options, image_paths)
     report["verification_seconds"] = perf_counter() - start
+    if options.refine_extra_params and any(camera.model.name in FIXED_EXTRA_MODELS
+                                           for camera in reconstruction.cameras.values()):
+        LOGGER.warning("Keeping the distortion parameters of the cameras fixed: EUCM's alpha and beta cannot be "
+                       "refined jointly (they trade off almost exactly); give them from a calibration")
+        options.refine_extra_params = False
     start = perf_counter()
     initial = deepcopy(reconstruction)
     report["backend"], report["refined"] = run_rounds_on_backend(reconstruction, graph, options, cameras.fixed)

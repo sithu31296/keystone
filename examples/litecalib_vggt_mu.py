@@ -55,6 +55,8 @@ del calibrator, model  # Free the GPU for the matcher.
 
 # 3. Keystone on the original images: VGGT-μ's poses with the LiteCalib cameras as the initial cameras.
 initial = keystone_sfm.Cameras([path.name for path in paths], cam_from_world=cam_from_world, cameras=cameras)
-config = {"refinement": {"verification": "relative_pose", "camera_sharing": "size"}}  # One camera per image size.
+# One camera per image size, principal point fixed: LiteCalib's is near the center, and refining it with a shared
+# camera trades it off against the rotations (on RD-Bench AUC@3 44 instead of 79).
+config = {"refinement": {"verification": "relative_pose", "camera_sharing": "size", "refine_principal_point": False}}
 result = keystone_sfm.reconstruct(paths, initial, config, cache_dir=output)
 result.write(output / "sparse")

@@ -107,7 +107,9 @@ class Matches:
             target.create_dataset("image_paths", data=[str(path) for path in self.image_paths],
                                   dtype=h5py.string_dtype("utf-8"))
         for index, points in enumerate(self.keypoints):
-            target.create_dataset(f"features/{index}/feats", data=points.astype(np.float32), compression="lzf")
+            single = points.astype(np.float32)  # float32 when exact (LoMa), so load() gives back the same keypoints.
+            data = single if np.array_equal(single, points) else points
+            target.create_dataset(f"features/{index}/feats", data=data, compression="lzf")
         target.require_group("matches")
         for (i, j), indices in self.pairs.items():
             pair = target.create_group(f"matches/{i}_{j}")

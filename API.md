@@ -162,10 +162,11 @@ matches = keystone_sfm.match_images(image_paths, pairs, matcher)    # chosen pai
 
 `match_images(image_paths, pairs=None, matcher=None, image_names=None, options=None)`: `pairs` is a list of
 image index pairs (default all); `options` are [matching options](#matching-options). For large scenes
-`keystone_sfm.select_pairs(image_paths, matching=None, chunking=None)` picks the pairs by
+`keystone_sfm.select_pairs(image_paths, matching=None, chunking=None, descriptors=None)` picks the pairs by
 `matching.pairs`: `"auto"` (all pairs up to `chunk_size` images, else the pairs inside each feed-forward chunk
 plus every image's `retrieval_neighbors` most similar images), `"exhaustive"`, `"retrieval"` or `"sequence"`
-(every image with the next `sequence_window` images in name order).
+(every image with the next `sequence_window` images in name order). `descriptors` are MegaLoc descriptors
+of the images, computed when needed; MegaLoc loads through `torch.hub`, so its first use needs internet.
 
 ### Another matcher
 
@@ -222,7 +223,7 @@ the image files.
 | `result.cameras` | the refined `keystone_sfm.Cameras` (with `pycolmap` cameras) |
 | `result.reconstruction` | the `pycolmap.Reconstruction`: cameras, images and 3D points |
 | `result.write(path, text=False)` | write the COLMAP model |
-| `result.refined` | `False` if no 3D points remained (too few verified matches, or initial cameras too far off); the result then holds the initial cameras |
+| `result.refined` | `False` if no 3D points remained (too few verified matches, or initial cameras too far off); the result then holds the initial cameras. `True` says only that the refinement ran: initial cameras in a wrong layout can be refined into a consistent but wrong one |
 | `result.report` | numbers of pairs, verified pairs, points and observations, mean reprojection error, timings, implausible intrinsics, the backend used (`"cpu"` or `"gpu"`), and the options used |
 
 ## Options and config files
@@ -300,7 +301,7 @@ keystone --images path/to/images --init pi3x --output out                     # 
 
 `--init` is a COLMAP model, a `cameras.h5` file, a feed-forward model of the paper (`pi3x`, `dvlt`,
 `vggt_omega`, `vggt_mu`, `solv3r`, `solv3r_streaming`), or `file.py:function` / `module:function` naming a
-predict function as above. The refined COLMAP model is written to `out/sparse`; the initial cameras (`cameras.h5`),
+predict function as above (the module must be importable, e.g. on `PYTHONPATH`). The refined COLMAP model is written to `out/sparse`; the initial cameras (`cameras.h5`),
 the matches (`matches.h5`), the options (`config.yaml`) and the report (`report.json`) are kept in `out`, and
 the cameras and matches are reused when the command runs again.
 
@@ -330,7 +331,14 @@ Keystone keeps the model of the initial cameras. For images with strong distorti
 lenses. On Zip-NeRF fisheye scenes with Pi3X cameras, refining `PINHOLE` cameras failed, while
 `SIMPLE_DIVISION` from the same pinhole start gave nearly the poses of a LiteCalib initialization. Share
 cameras (`camera_sharing="size"` or `"exif"`) when the images come from one camera: distortion is better
-constrained by many images.
+constrained by many images. Shared cameras also refine the principal point by default; set
+`refine_principal_point=False` when it is near the image center or when the focal length varies between the
+images (zoom, or per-image calibrations): on RD-Bench, sharing with the principal point refined gave AUC@3°
+44, with it fixed 79.
+
+`EUCM` cameras keep their `alpha` and `beta` (focal length and principal point are refined): the projection
+depends almost only on their product unless the field of view is very wide, so the bundle adjustment cannot
+separate them. Give them from a calibration, or convert a fisheye camera with `convert_camera`.
 
 Models with tangential or thin-prism terms (`OPENCV`, `FULL_OPENCV`, `THIN_PRISM_FISHEYE`,
 `RAD_TAN_THIN_PRISM_FISHEYE`) trade these terms off against the principal point and the rotations when the
@@ -351,8 +359,9 @@ at the tightest threshold from one run to the next. The steps are listed in
 [`keystone_sfm/gpu/refinement.py`](keystone_sfm/gpu/refinement.py).
 
 All camera models of the CPU backend are supported. The CPU backend runs instead, also with
-`backend="gpu"`, for cameras of different models in one scene, and for images without an initial pose when
-the camera model is not one PoseLib registers (`SIMPLE_PINHOLE`, `PINHOLE`, `RADIAL`). It also takes over
+`backend="gpu"`, for cameras of different models in one scene, and when some images have no initial pose
+and the camera model is not `SIMPLE_PINHOLE`, `PINHOLE` or `RADIAL` (the models whose images the GPU backend
+registers with PoseLib); `backend="auto"` logs the switch at INFO level. It also takes over
 when the GPU runs out of memory. `result.report["backend"]` says which one ran; `backend="cpu"` always uses
 the CPU.
 

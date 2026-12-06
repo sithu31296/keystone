@@ -25,10 +25,19 @@ MODELS = {
              ["hydra-core", "omegaconf", "pydantic", "open3d", "plotly", "accelerate"], None),
 }
 ALIASES = {"pi3x_calib": "pi3x", "solv3r_streaming": "solv3r"}  # Same package as the model they map to.
+MODULES = {"hydra-core": "hydra"}  # Extra packages whose module has another name.
+# Extra packages that pip cannot install everywhere, installed on their own, with the way out printed if pip fails.
+FALLBACKS = {"open3d": "open3d's pip wheels need glibc 2.31 or newer; install it with conda instead: "
+                       "conda install -c conda-forge open3d"}
 
 
 def installed(name):
     return importlib.util.find_spec(MODELS[name][1]) is not None
+
+
+def missing_extras(name):
+    """The extra PyPI packages of a model that are not installed."""
+    return [package for package in MODELS[name][2] if importlib.util.find_spec(MODULES.get(package, package)) is None]
 
 
 def resolve(names):
@@ -44,10 +53,12 @@ def resolve(names):
 
 
 def commands(name):
-    """The pip commands that install a model."""
+    """The pip commands that install a model, each with the message printed if it fails (None: stop)."""
     source, _, extras, _ = MODELS[name]
     pip = [sys.executable, "-m", "pip", "install"]
-    return [pip + [source, "--no-deps"]] + ([pip + extras] if extras else [])
+    plain = [package for package in extras if package not in FALLBACKS]
+    return ([(pip + [source, "--no-deps"], None)] + ([(pip + plain, None)] if plain else [])
+            + [(pip + [package], FALLBACKS[package]) for package in extras if package in FALLBACKS])
 
 
 def main(argv=None):
@@ -65,15 +76,25 @@ def main(argv=None):
         for name, (source, *_) in MODELS.items():
             aliases = [alias for alias, model in ALIASES.items() if model == name]
             label = name + (f" ({', '.join(aliases)})" if aliases else "")
-            print(f"{label:<30} {'installed' if installed(name) else 'not installed':<14} {source}")
+            missing = missing_extras(name)
+            status = ("not installed" if not installed(name) else
+                      f"needs {', '.join(missing)}" if missing else "installed")
+            print(f"{label:<30} {status:<14} {source}")
         return
+    failed = []
     for name in resolve(args.models):
-        for command in commands(name):
+        for command, fallback in commands(name):
             print(" ".join(command), flush=True)
-            if not args.dry_run:
+            if args.dry_run:
+                continue
+            if fallback is None:
                 subprocess.run(command, check=True)
+            elif subprocess.run(command).returncode != 0:
+                failed.append(f"{name}: {fallback}")
         if MODELS[name][3]:
             print(f"Note: {MODELS[name][3]}")
+    if failed:
+        raise SystemExit("Not installed:\n" + "\n".join(failed))
 
 
 if __name__ == "__main__":

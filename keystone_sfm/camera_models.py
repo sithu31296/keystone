@@ -19,6 +19,9 @@ CAMERA_MODELS = tuple(name for name in pycolmap.CameraModelId.__members__ if nam
 POSELIB_MODELS = {"SIMPLE_PINHOLE", "PINHOLE", "RADIAL"}
 FIT_GRID = 24  # Pixels per image side at which a converted camera is compared with the original.
 MAX_DEVIATION = 1e-6  # Pixels: below this two cameras count as projecting alike.
+# FOV: below this |omega| the projection is nearly flat in omega (its derivative vanishes at 0), so the refinement
+# could not move it. COLMAP starts FOV cameras here too; the projection differs from omega = 0 by < 0.05 px.
+MIN_FOV_OMEGA = 1e-2
 
 
 def check_camera_model(name):
@@ -78,6 +81,12 @@ def convert_camera(camera, model):
         return np.nan_to_num((np.asarray(converted.img_from_cam(rays)) - pixels).ravel(), nan=1e3)
 
     residuals(least_squares(residuals, params[free], method="lm").x)
+    if model == "FOV":
+        params = np.asarray(converted.params, dtype=np.float64).copy()
+        omega = params[list(converted.extra_params_idxs())[0]]
+        if abs(omega) < MIN_FOV_OMEGA:
+            params[list(converted.extra_params_idxs())[0]] = np.copysign(MIN_FOV_OMEGA, omega)
+            converted.params = params
     return converted
 
 
