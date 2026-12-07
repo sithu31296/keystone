@@ -27,8 +27,7 @@ This repository holds the method as a Python package, `keystone_sfm`, with the c
 
 ## News
 
-- **2026-12-06** `keystone_sfm` 0.2.1: fixes for the FOV and EUCM camera models, saved matches keep their
-  keypoints exactly, and `keystone-models` explains how to install open3d where pip cannot.
+- **2026-12-06** `keystone_sfm` 0.2.1: fixes for the FOV and EUCM camera models.
 - **2026-12-06** The `keystone_sfm` package: a Python API and the `keystone` command, all COLMAP camera
   models, other matchers, config files ([API.md](API.md)). The GPU refinement is about twice as fast as before.
 - **2026-12-05** GPU refinement with `--device cuda`: nearly the same results, 2 to 22 times faster
